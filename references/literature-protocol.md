@@ -1,46 +1,56 @@
 # Literature retrieval and citation verification protocol
 
-## Searching
-1. Log every search in `search_log` with `source`, `query`, `date` (YYYY-MM-DD), `purpose` and, if visible, `n_results`. Never log a query you did not run.
-2. Use one search set per purpose:
-   - `exposure_outcome_studies`: e.g. `(exercise[tiab] OR "physical activity"[tiab]) AND ("blood pressure"[tiab] OR hypertension[tiab]) AND (cohort[tiab] OR prospective[tiab])`
-   - `candidate_exposure_link`: e.g. `smoking[tiab] AND "physical activity"[tiab]`
-   - `candidate_outcome_link`: e.g. `smoking[tiab] AND "blood pressure"[tiab] AND (cohort OR meta-analysis)`
-   - `review`: `... AND (systematic review[pt] OR meta-analysis[pt])`
+## Source scope
+The researcher chooses one, recorded as `question.source_scope`:
 
-   These are templates; tailor them to the question and population.
-3. Prefer, in order: systematic reviews/meta-analyses, prospective cohorts in a similar population, other designs. Include counterevidence.
-4. Snippets from a search engine are not evidence of what a paper concluded. Read at least the abstract, and set `access_level` to what you actually read.
+| scope | search | cite |
+|---|---|---|
+| `pubmed_only` (default) | PubMed | PubMed records + uploads |
+| `include_preprints` | PubMed, plus arXiv, medRxiv, bioRxiv | all of these + uploads |
+
+Preprints get `peer_reviewed: false`. A preprint can support a variable, but a variable supported **only** by preprints goes to *Needs further consideration* with the reason *non-peer-reviewed evidence only*. When a preprint has since been published in a journal, cite the journal version.
+
+Preprint search entry points: `https://arxiv.org/search/` (or the arXiv API, `https://export.arxiv.org/api/query?search_query=...`), `https://www.medrxiv.org/search/`, `https://www.biorxiv.org/search/`. medRxiv/bioRxiv DOIs start with `10.1101/`.
+
+## Searching
+1. Log every search in `search_log` with `source` (`pubmed`, `arxiv`, `medrxiv`, `biorxiv`, `other`), `query`, `date` (YYYY-MM-DD), `purpose` and, if visible, `n_results`. Never log a query you did not run.
+2. Use one set of searches per purpose:
+   - `exposure_outcome_studies`: e.g. `(exercise[tiab] OR "physical activity"[tiab]) AND ("blood pressure"[tiab] OR hypertension[tiab]) AND (cohort[tiab] OR prospective[tiab])`
+   - `candidate_exposure_link` / `candidate_outcome_link`: e.g. `smoking[tiab] AND "physical activity"[tiab]`
+   - `review`: `... AND (systematic review[pt] OR meta-analysis[pt])`
+3. Prefer reviews and prospective cohorts in a similar population. Include counterevidence.
+4. Snippets from a search engine are not evidence. Read at least the abstract, and set `access_level` to what you actually read.
 
 ## Recording evidence
-Each candidate→paper link is one `evidence` item:
+Each variable→paper link is one `evidence` item with `paper_id`, `support_type` and `location`. `finding` and `quote` are optional and stay in the ledger; they are not printed in the report.
 
-| field | meaning |
+| support_type | meaning |
 |---|---|
-| `support_type` | `adjusted_in_model`, `causes_exposure`, `causes_outcome`, `associated_with_exposure`, `associated_with_outcome`, `mediator_evidence`, `counterevidence` |
-| `location` | where in the paper: "Abstract", "Table 2 footnote", "Methods – covariates" |
-| `finding` | paraphrase of what the paper reports |
-| `quote` | optional verbatim snippet ≤ 40 words |
-
-Use `causes_*` only when the source design supports a causal reading (trial, strong longitudinal design, or a review that concludes causality); otherwise use `associated_with_*`.
+| `adjusted_in_model` | the paper adjusted for it |
+| `causes_exposure` / `causes_outcome` | trial, strong longitudinal design, or a review concluding causality |
+| `associated_with_exposure` / `associated_with_outcome` | an observed association |
+| `mediator_evidence` | the variable is affected by the exposure |
+| `counterevidence` | evidence against a relationship |
 
 ## Verification
 | status | meaning |
 |---|---|
-| `verified` | record found in PubMed/Crossref/publisher page **and** title matches |
+| `verified` | record found (PubMed / arXiv / Crossref / publisher page) **and** title matches |
 | `unverified` | not yet checked, or no identifier |
-| `mismatch` | identifier exists but points to a different paper |
-| `not_found` | identifier does not exist |
-| `not_applicable` | uploaded material without an identifier (cite by upload + location) |
+| `mismatch` | the identifier points to a different paper, or a preprint is marked peer-reviewed |
+| `not_found` | the identifier does not exist |
+| `not_applicable` | uploaded material without an identifier |
 
-- `scripts/verify_citations.py` does this automatically when the network is reachable (title similarity ≥ 0.90; PMID/DOI must agree when both are given). Set `NCBI_API_KEY` and `CONTACT_EMAIL` if available.
-- Otherwise verify manually at `https://pubmed.ncbi.nlm.nih.gov/<PMID>/` or `https://doi.org/<DOI>` and set `verified_via: manual`.
-- Title search results are suggestions. Confirm them before adding an identifier.
+`scripts/verify_citations.py` does this automatically when the network is reachable. Otherwise verify by hand and set `verified_via: manual`.
 
-## Provenance rules enforced by `validate_evidence.py`
-- A candidate recommended for adjustment (or classified as a confounder/proxy) needs at least one evidence item from an uploaded or verified paper, unless it is flagged `researcher_proposed`.
-- No candidate may cite a `mismatch` or `not_found` paper.
-- Retrieved papers marked `verified` must carry a PMID or DOI, and their searches must appear in `search_log`.
-- Every `required: true` paper must be cited by a candidate or carry a `required_note`.
-- For a total-effect estimand, post-exposure variables cannot be recommended for adjustment.
-- Warnings: support that is only prior adjustment practice; quotes over 40 words; unverified retrieved papers; adjusted variables missing from the DAG.
+## Rules enforced by `validate_evidence.py`
+- Every variable needs at least one uploaded or verified source, unless it is `researcher_proposed`, which must then be in *further consideration*.
+- **Must include** requires:
+  - a peer-reviewed (or uploaded) source
+  - pre-exposure timing
+  - exposure/outcome evidence, or adjustment in at least two such papers
+- **Further consideration** requires a reason label (and `reason_note` for `other`).
+- With `pubmed_only`, no non-PubMed paper or search may appear.
+- No variable may cite a `mismatch` / `not_found` paper.
+- Retrieved papers marked `verified` carry a PMID, DOI or arXiv ID, and their searches appear in `search_log`.
+- Every `required: true` paper is cited or carries a `required_note`.

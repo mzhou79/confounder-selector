@@ -98,3 +98,44 @@ class VerifierTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+ARXIV_OK = """<?xml version="1.0" encoding="UTF-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom"><entry><id>http://arxiv.org/abs/2208.13871v1</id>
+<published>2022-08-29T00:00:00Z</published><title>Confounder Selection:
+  Objectives and Approaches</title><author><name>F. Richard Guo</name></author></entry></feed>"""
+ARXIV_ERR = """<?xml version="1.0" encoding="UTF-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom"><entry><id>http://arxiv.org/api/errors#incorrect_id_format_for_9999.99999</id>
+<title>Error</title></entry></feed>"""
+PREPRINT = {"message": {"DOI": "10.1101/2020.01.01.000001", "type": "posted-content", "title": ["A medRxiv preprint"], "issued": {"date-parts": [[2020]]}}}
+
+
+class PreprintTests(unittest.TestCase):
+    def setUp(self):
+        def text(url):
+            return ARXIV_OK if "2208.13871" in url else ARXIV_ERR
+
+        def js(url):
+            if "10.1101" in url:
+                return PREPRINT
+            return fake_fetch(url)
+        self.v = vc.Verifier(fetch=js, fetch_text=text, pause=0)
+
+    def test_arxiv_verified(self):
+        r = self.v.check({"id": "a", "title": "Confounder selection: objectives and approaches", "arxiv_id": "2208.13871",
+                          "source_type": "retrieved", "source_db": "arxiv", "peer_reviewed": False})
+        self.assertEqual((r["status"], r["via"], r["record"]["year"]), ("verified", "arxiv", 2022))
+
+    def test_arxiv_fake_id(self):
+        r = self.v.check({"id": "a", "title": "x", "arxiv_id": "9999.99999", "source_type": "retrieved", "source_db": "arxiv", "peer_reviewed": False})
+        self.assertEqual(r["status"], "not_found")
+
+    def test_arxiv_marked_peer_reviewed_is_mismatch(self):
+        r = self.v.check({"id": "a", "title": "Confounder Selection: Objectives and Approaches", "arxiv_id": "2208.13871",
+                          "source_type": "retrieved", "source_db": "arxiv", "peer_reviewed": True})
+        self.assertEqual(r["status"], "mismatch")
+
+    def test_medrxiv_posted_content(self):
+        base = {"id": "m", "title": "A medRxiv preprint", "doi": "10.1101/2020.01.01.000001", "source_type": "retrieved", "source_db": "medrxiv"}
+        self.assertEqual(self.v.check({**base, "peer_reviewed": False})["status"], "verified")
+        self.assertEqual(self.v.check({**base, "peer_reviewed": True})["status"], "mismatch")

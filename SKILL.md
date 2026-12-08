@@ -1,52 +1,87 @@
 ---
 name: confounder-selector
-description: Literature-grounded confounder selection for observational epidemiology and public health studies. Use when a researcher gives a target population, exposure(s), outcome(s), and optionally papers they must cite, and wants candidate confounders where every variable is traced to a real, verified paper (e.g. "age from the uploaded study, sex from paper 1, smoking from paper 2"), classified by causal role, checked against a DAG, and summarized as a recommended adjustment set.
+description: Literature-grounded confounder selection for observational epidemiology and public health studies. Use when a researcher gives a target population, exposure(s), outcome(s), and optionally papers they must cite, and wants a list of variables to adjust for, each traced to the real, verified paper(s) that suggest it, sorted into "Must include" and "Needs further consideration" (e.g. a potential mediator). Searches PubMed only, or PubMed plus preprint servers (arXiv, medRxiv, bioRxiv) if the researcher chooses.
 ---
 
 # Confounder Selector
 
-Build a candidate adjustment set in which **every variable is traceable to a real paper**, then reason about causal roles. This is decision support for the researcher, not a guarantee of causal identification.
+Produce a short list of variables, **each traced to the real paper(s) that suggest it**, sorted into two categories:
+
+1. **Must include**: pre-exposure variables with peer-reviewed support that they relate to the exposure or the outcome.
+2. **Needs further consideration**: everything else worth the researcher's attention, each with a short reason label (e.g. *potential mediator*).
+
+The output is the variable name, the category, the reason label (category 2 only) and the source(s). Do **not** write explanations of the variables, and do **not** produce a DAG. Reason about causal structure internally (see [causal-guidelines.md](references/causal-guidelines.md)), but don't print it.
 
 Read before starting: [causal-guidelines.md](references/causal-guidelines.md), [literature-protocol.md](references/literature-protocol.md), [output-template.md](references/output-template.md).
 
 ## Non-negotiable rules
-1. **No paper, no confounder.** A variable may be recommended for adjustment only if at least one *uploaded* or *verified* paper supports it. If the researcher proposes a variable and no literature is found, keep it but label it `researcher-proposed, no literature support`.
-2. **Never invent** a paper, author, title, PMID, DOI, quote, page or table number. If you cannot open a record, say so and mark it `unverified`. Unverified papers cannot be the sole support for a recommendation.
-3. **Adjusted-for ≠ confounder.** A covariate in someone else's model is evidence of adjustment practice only. Record what each paper actually shows (`support_type`) and give your causal reasoning separately.
-4. **Every required paper appears in the output**, either as a source for a candidate or with a one-line note on why it contributed nothing (e.g., "reports crude estimates only").
+1. **No paper, no variable.** Every listed variable cites at least one uploaded or verified paper. The one exception is a variable the researcher proposes for which no literature is found. It goes in category 2 with the reason *researcher-proposed, no literature*.
+2. **Never invent** a paper, author, title, PMID, DOI, arXiv ID, page or table. Unverifiable papers are marked `unverified` and cannot support a variable.
+3. **Respect the source scope.** With *PubMed only*, search and cite only PubMed records and the researcher's uploads. With *include preprints*, you may also use arXiv, medRxiv and bioRxiv. Label every preprint *(preprint, not peer-reviewed)*.
+4. **Every required paper appears in the output**, either as a source or with a one-line note on why it contributed nothing.
 
 ## Workflow
 
 ### 0. Intake
-Collect: target population; exposure(s) and comparator; outcome(s) and time window; design; time zero; estimand (total vs direct effect); required papers. Ask only for missing items that change classification (time zero and estimand usually do). Otherwise state assumptions and proceed.
+Collect:
+- target population
+- exposure(s) and comparator
+- outcome(s)
+- papers the researcher must cite
+- any comments (background, data source, available variables)
+- **source scope**: ask "PubMed only (peer-reviewed), or also include preprints such as arXiv/medRxiv?" If the researcher doesn't answer, use **PubMed only** and say so.
+
+Infer design, time zero and estimand when they're not given (usually a prospective cohort, baseline, total effect), and state the assumption in one line.
 
 ### 1. Seed from required papers
-For each required paper: record bibliographic details and identifiers exactly as printed; extract the **adjustment set** (usually in Methods → statistical analysis, or table footnotes) and the study population. Each covariate becomes a candidate with `support_type: adjusted_in_model` and a precise `location` (e.g., "Table 3 footnote"). If the paper names a DAG or a rationale, record that too.
+Extract each required paper's adjustment set, usually from the statistical methods or the table footnotes. Each covariate becomes a candidate with `support_type: adjusted_in_model` and a precise `location`.
 
 ### 2. Expand from prior exposure–outcome studies
-Search PubMed (then other scholarly sources) for studies of the **same exposure and outcome**, preferring similar populations, systematic reviews and cohort studies. Log every query (date, purpose, result count). From each relevant paper, harvest its adjustment set → new candidates, each attributed to that paper. Aim for 5–15 papers; stop when new papers add no new variables.
+Search PubMed (and preprint servers if in scope) for studies of the same exposure and outcome, preferring similar populations, reviews and cohorts. Log every query. Harvest each relevant paper's adjustment set as new candidates attributed to that paper.
 
-### 3. Corroborate each candidate
-For each candidate, run targeted searches for evidence that it **affects the exposure** and that it **affects the outcome** (`purpose: candidate_exposure_link` / `candidate_outcome_link`). Prefer reviews and longitudinal studies. Record `causes_*` vs `associated_with_*` honestly, and record counterevidence. Also look for evidence that a variable is a **consequence** of the exposure (`mediator_evidence`).
+### 3. Corroborate
+For each candidate, run targeted searches for evidence that it relates to the exposure and to the outcome. Also look for evidence that it is a *consequence* of the exposure (`mediator_evidence`).
 
 ### 4. Verify every retrieved citation
-- If code execution has network access: `python scripts/verify_citations.py ledger.json --write ledger.json`. It checks each PMID against PubMed and each DOI against Crossref and requires the title to match.
-- If not (common in sandboxed chat environments): open `https://pubmed.ncbi.nlm.nih.gov/<PMID>/` or `https://doi.org/<DOI>` with browsing/search or a PubMed connector, compare the title, and set `verified_via: manual`.
-- Drop, or demote to `unverified`, any paper whose record cannot be found or does not match. Never "fix" an identifier by guessing.
+- With network access from code, run `python scripts/verify_citations.py ledger.json --write ledger.json`. It checks PMIDs against PubMed, arXiv IDs against arXiv and DOIs against Crossref, and requires the titles to match.
+- Without it, open the record page (`https://pubmed.ncbi.nlm.nih.gov/<PMID>/`, `https://arxiv.org/abs/<ID>`, `https://doi.org/<DOI>`), compare the title, and set `verified_via: manual`.
 
-### 5. Classify and build the DAG
-Classify each candidate (`candidate confounder`, `proxy for unmeasured confounder`, `possible mediator`, `possible collider/selection variable`, `possible instrument`, `precision variable`, `uncertain`, `not recommended for primary adjustment`) using timing and the evidence from step 3. Write the assumed DAG into the ledger (`dag.edges`, `dag.latent`, `dag.edge_sources`), then run `python scripts/dag_tools.py ledger.json` to get DAGitty code, the minimal sufficient adjustment sets, and a check of the proposed set. If the DAG is too uncertain to trust, also apply VanderWeele's modified disjunctive cause criterion (see causal guidelines) and report both.
+Drop any paper that can't be found or doesn't match.
+
+### 5. Assign categories
+**Must include** only if **all** hold:
+- measured **before** the exposure (time zero)
+- at least one **uploaded or verified peer-reviewed** source
+- evidence that it relates to the exposure or the outcome (`causes_*` / `associated_with_*`), **or** it was adjusted for in at least two independent peer-reviewed papers
+- no credible indication that it is a mediator, collider, selection variable or instrument
+
+Everything else goes to **Needs further consideration** with exactly one reason label:
+
+| Reason label | Use when |
+|---|---|
+| potential mediator | plausibly on the path from exposure to outcome |
+| potential collider or selection variable | a common effect, or tied to study inclusion or follow-up |
+| potential instrument | affects the exposure only |
+| measured after exposure | the timing rules it out of a total-effect model |
+| timing unclear | can't tell whether it precedes the exposure |
+| limited evidence | only weak or indirect support |
+| adjustment practice only | adjusted for in a single paper, with no other evidence |
+| non-peer-reviewed evidence only | supported only by preprints |
+| researcher-proposed, no literature | suggested by the researcher; nothing found |
+| precision variable only | predicts the outcome, unrelated to the exposure |
+| other | anything else; add a `reason_note` of a few words |
+
+Don't select variables by p-values or change-in-estimate.
 
 ### 6. Validate and report
-Run `python scripts/validate_evidence.py ledger.json` and fix every ERROR. Resolve or explain every WARNING. Then write the report using [output-template.md](references/output-template.md). **Start with the summary table**, where each row names the specific paper(s) that suggested the variable.
+Run `python scripts/validate_evidence.py ledger.json` and fix every ERROR. Then write the report exactly as in [output-template.md](references/output-template.md): two tables, the required-paper notes and references. Nothing else unless the researcher asks.
 
-If scripts cannot run, apply the same rules by hand and say that automated validation was not run.
+If scripts can't run, apply the same rules by hand and say in one line that automated validation was not run.
 
 ## Ledger
-Keep a JSON ledger conforming to [evidence-schema.json](references/evidence-schema.json) throughout; it is the audit trail behind the report. Offer it to the researcher as a downloadable file.
+Keep a JSON ledger conforming to [evidence-schema.json](references/evidence-schema.json). It is the audit trail, and it holds the search log, each source's location and support type, and verification status, so the report can stay short. Offer it as a downloadable file.
 
 ## Boundaries
-- Don't select variables using p-values, stepwise selection or change-in-estimate rules.
-- For total effects, don't adjust for post-exposure variables. For cross-sectional designs, flag uncertain temporality prominently.
 - Ask for de-identified materials; never repeat protected health information from uploads.
-- Keep quotes short (≤ 40 words) and paraphrase findings.
+- Keep any quotes in the ledger to 40 words or fewer.
+- This is decision support for the researcher, not proof of causal identification.

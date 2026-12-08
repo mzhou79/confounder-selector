@@ -2,8 +2,12 @@
 """Check every paper in an evidence ledger against PubMed and Crossref.
 
 For each paper:
-  * PMID given  -> NCBI E-utilities esummary; compare title (and DOI if both given)
-  * DOI given   -> Crossref /works/{doi}; compare title
+  * PMID given     -> NCBI E-utilities esummary; compare title (and DOI if both given)
+  * arXiv ID given -> arXiv API; compare title
+  * DOI given      -> Crossref /works/{doi}; compare title. medRxiv/bioRxiv
+                      preprints have 10.1101/... DOIs and resolve here; a
+                      Crossref "posted-content" record marked peer_reviewed
+                      is reported as a mismatch.
   * neither     -> PubMed title search; report candidate PMIDs (never auto-filled)
 
 A paper is `verified` only when a record exists AND its title matches the
@@ -15,7 +19,8 @@ Usage:
   verify_citations.py LEDGER.json                # report only
   verify_citations.py LEDGER.json --write OUT.json   # write updated ledger
 
-Network: needs HTTPS access to eutils.ncbi.nlm.nih.gov and api.crossref.org.
+Network: needs HTTPS access to eutils.ncbi.nlm.nih.gov, api.crossref.org and
+export.arxiv.org.
 Set NCBI_API_KEY and CONTACT_EMAIL env vars to be a polite API client.
 Exit codes: 0 all verified/skipped, 1 any mismatch/not_found/error, 2 bad input.
 """
@@ -31,10 +36,13 @@ import unicodedata
 import urllib.error
 import urllib.parse
 import urllib.request
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 EUTILS = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils"
 CROSSREF = "https://api.crossref.org/works/"
+ARXIV = "https://export.arxiv.org/api/query?id_list="
+ATOM = "{http://www.w3.org/2005/Atom}"
 TOOL = "confounder-selector"
 
 
@@ -43,6 +51,12 @@ def http_get_json(url, timeout=20):
     req = urllib.request.Request(url, headers=headers)
     with urllib.request.urlopen(req, timeout=timeout) as r:
         return json.loads(r.read().decode("utf-8"))
+
+
+def http_get_text(url, timeout=20):
+    req = urllib.request.Request(url, headers={"User-Agent": f"{TOOL}/3.0"})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        return r.read().decode("utf-8")
 
 
 def normalize_title(s):
@@ -57,8 +71,9 @@ def title_similarity(a, b):
 
 
 class Verifier:
-    def __init__(self, fetch=http_get_json, threshold=0.90, pause=None):
+    def __init__(self, fetch=http_get_json, threshold=0.90, pause=None, fetch_text=http_get_text):
         self.fetch = fetch
+        self.fetch_text = fetch_text
         self.threshold = threshold
         key = os.environ.get("NCBI_API_KEY")
         self.ncbi_params = {"tool": TOOL}
@@ -104,11 +119,30 @@ class Verifier:
         authors = msg.get("author") or []
         return {
             "title": titles[0],
+            "type": msg.get("type"),
             "journal": (msg.get("container-title") or [None])[0],
             "year": parts[0][0] if parts and parts[0] else None,
             "first_author": authors[0].get("family") if authors else None,
             "doi": msg.get("DOI"),
         }
+
+    def arxiv(self, arxiv_id):
+        root = ET.fromstring(self.fetch_text(ARXIV + urllib.parse.quote(arxiv_id)))
+        for entry in root.findall(f"{ATOM}entry"):
+            eid = (entry.findtext(f"{ATOM}id") or "")
+            title = re.sub(r"\s+", " ", entry.findtext(f"{ATOM}title") or "").strip()
+            if "api/errors" in eid or not title or title.lower() == "error":
+                continue
+            authors = entry.findall(f"{ATOM}author")
+            published = entry.findtext(f"{ATOM}published") or ""
+            return {
+                "title": title,
+                "journal": "arXiv",
+                "year": int(published[:4]) if published[:4].isdigit() else None,
+                "first_author": (authors[0].findtext(f"{ATOM}name") if authors else None),
+                "doi": None,
+            }
+        return None
 
     def pubmed_title_search(self, title, retmax=3):
         term = f'"{title}"[Title]'
@@ -139,6 +173,25 @@ class Verifier:
                     return out
                 out["status"] = "verified"
                 return out
+            if paper.get("arxiv_id"):
+                rec = self.arxiv(paper["arxiv_id"])
+                out["via"] = "arxiv"
+                if rec is None:
+                    out["status"] = "not_found"
+                    out["notes"].append(f"arXiv ID {paper['arxiv_id']} not found")
+                    return out
+                out["record"] = rec
+                sim = title_similarity(title, rec["title"])
+                if sim < self.threshold:
+                    out["status"] = "mismatch"
+                    out["notes"].append(f"title mismatch (similarity {sim:.2f}); arXiv title: {rec['title']!r}")
+                    return out
+                if paper.get("peer_reviewed"):
+                    out["status"] = "mismatch"
+                    out["notes"].append("arXiv record is a preprint but the ledger marks it peer_reviewed")
+                    return out
+                out["status"] = "verified"
+                return out
             if paper.get("doi"):
                 rec = self.crossref(paper["doi"])
                 out["via"] = "crossref"
@@ -152,6 +205,10 @@ class Verifier:
                     out["status"] = "mismatch"
                     out["notes"].append(f"title mismatch (similarity {sim:.2f}); Crossref title: {rec['title']!r}")
                     return out
+                if rec.get("type") == "posted-content" and paper.get("peer_reviewed"):
+                    out["status"] = "mismatch"
+                    out["notes"].append("Crossref lists this DOI as a preprint (posted-content) but the ledger marks it peer_reviewed")
+                    return out
                 out["status"] = "verified"
                 return out
             # no identifier
@@ -160,8 +217,8 @@ class Verifier:
                 out["notes"].append("uploaded paper without identifier; cited by upload location")
             else:
                 out["status"] = "unverified"
-                out["notes"].append("no PMID/DOI; cannot verify")
-            if title:
+                out["notes"].append("no PMID, DOI or arXiv ID; cannot verify")
+            if title and paper.get("source_db") in (None, "pubmed", "uploaded"):
                 ids = self.pubmed_title_search(title)
                 if ids:
                     out["notes"].append(f"possible PubMed matches by title: {', '.join(ids)} (confirm before adding)")
@@ -185,6 +242,8 @@ def apply_results(ledger, results, today=None):
             p["verified_on"] = today
             rec = r["record"] or {}
             for k in ("journal", "year", "first_author", "doi"):
+                if k == "doi" and rec.get(k) and not re.match(r"^10\.\d{4,9}/\S+$", rec[k]):
+                    continue
                 if rec.get(k) and not p.get(k):
                     p[k] = rec[k]
     return ledger
@@ -213,7 +272,7 @@ def main(argv=None):
             print(f"       - {n}")
     if all(r["status"] == "error" for r in results) and results:
         print("\nAll lookups failed: this environment probably has no network access to PubMed/Crossref."
-              "\nVerify each paper manually at https://pubmed.ncbi.nlm.nih.gov/<PMID>/ or https://doi.org/<DOI>.",
+              "\nVerify each paper manually at https://pubmed.ncbi.nlm.nih.gov/<PMID>/, https://arxiv.org/abs/<ID> or https://doi.org/<DOI>.",
               file=sys.stderr)
     if args.write:
         Path(args.write).write_text(json.dumps(apply_results(ledger, results), indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
