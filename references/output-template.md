@@ -1,35 +1,41 @@
 # Report format
 
-## 1. Summary: recommended confounders and where they came from
-Put this first. One row per variable. Name the paper in "Suggested by" (first author + year, with a reference number), not just a number.
+Keep the report this short. No explanations of variables, no DAG, no extra sections unless the researcher asks.
 
-| # | Variable (timing) | Suggested by | What the source shows | Role | Adjust? |
-|---|---|---|---|---|---|
-| 1 | Age (baseline) | Uploaded study [U1]; Smith 2019 [3] | [U1] adjusted for age (Table 2); [3] activity declines with age | Candidate confounder | ✅ Yes |
-| 2 | BMI (follow-up) | Lee 2021 [5] | Adjusted in model; [7] BMI partly mediates exercise → BP | Possible mediator | ❌ No (total effect) — sensitivity only |
-| 3 | Household income | Researcher-proposed | No literature support found | Uncertain | ⚠️ Researcher decision |
+---
+
+**Study:** {population} · Exposure: {exposure} · Outcome: {outcome}
+**Sources searched:** PubMed only *(or: PubMed + arXiv/medRxiv/bioRxiv preprints)* · {date}
+**Assumed:** {one line, only if design/time zero/estimand were inferred}
+
+## 1. Must include
+
+| Variable | Source(s) |
+|---|---|
+| Age | Uploaded study [U1]; Smith 2019 [3] |
+| Sex | Lee 2021 [5]; Garcia 2018 [6] |
+
+## 2. Needs further consideration
+
+| Variable | Reason | Source(s) |
+|---|---|---|
+| BMI at follow-up | potential mediator | Lee 2021 [5] |
+| Sleep duration | non-peer-reviewed evidence only | Chen 2024 [8] *(preprint, not peer-reviewed)* |
+| Household income | researcher-proposed, no literature | — |
 
 *The rows above illustrate the format only; they are not real findings.*
 
-Then give the **recommended adjustment set** in one line, plus DAGitty's minimal sufficient set(s) if they differ.
+## Required papers
+One line each: which variables it contributed, or why it contributed none.
 
-## 2. Research question and assumptions
-Population; exposure/comparator; outcome and window; design; time zero; estimand; assumptions made because inputs were missing.
+## References
+A numbered list: first author, year, title, journal (or "arXiv"/"medRxiv"/"bioRxiv"), and a link (PubMed, DOI or arXiv). Mark uploads `[uploaded]` and preprints `(preprint, not peer-reviewed)`. If records came from PubMed, add: "Retrieved from PubMed."
 
-## 3. Required papers
-For each required paper: citation, what it contributed (variables), or why it contributed nothing.
+---
 
-## 4. Search and verification log
-Date, source and query for each search, with purpose and result count. Verification method per paper (PubMed / Crossref / manual) and any papers dropped for failing verification.
-
-## 5. Variable-by-variable evidence
-For each variable: definition and measurement timing; evidence linking it to the exposure; evidence linking it to the outcome; counterevidence; causal role with alternative DAG readings; recommendation and confidence (in words, not a probability). Attach each citation to a specific claim.
-
-## 6. DAG
-DAGitty code (from `scripts/dag_tools.py`), the papers justifying key edges, minimal sufficient adjustment sets, and whether the proposed set is sufficient under this DAG. If the DAG is uncertain, also report the set given by the modified disjunctive cause criterion.
-
-## 7. Sensitivity analyses and limitations
-At least one feasible sensitivity analysis, for example: adding or removing disputed variables, an E-value for unmeasured confounding, or a negative-control outcome. Note missingness, positivity, measurement and selection issues.
-
-## 8. References
-A numbered list with authors, year, title, journal, PMID/DOI. Mark each as uploaded or retrieved and give its verification status. Never list a reference you did not open or verify without marking it `unverified`.
+## Rules for the tables
+- **Source(s)** = first author + year + reference number, linked. Up to three sources per variable; the full list is in the ledger.
+- **Reason** = exactly one label from the list in SKILL.md step 5, never a sentence. With `other`, add the few-word note.
+- List the variables in each table roughly by strength of evidence, strongest first.
+- If a table is empty, write "None".
+- Offer the evidence ledger (JSON) as a download beneath the references.
