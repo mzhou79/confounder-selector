@@ -10,7 +10,7 @@ The researcher chooses one, recorded as `question.source_scope`:
 
 Preprints get `peer_reviewed: false`. A preprint can support a variable, but a variable supported **only** by preprints goes to *Needs further consideration* with the reason *non-peer-reviewed evidence only*. When a preprint has since been published in a journal, cite the journal version.
 
-Preprint search entry points: `https://arxiv.org/search/` (or the arXiv API, `https://export.arxiv.org/api/query?search_query=...`), `https://www.medrxiv.org/search/`, `https://www.biorxiv.org/search/`. medRxiv/bioRxiv DOIs start with `10.1101/`.
+Preprint search entry points: the alphaXiv connector (searches arXiv and medRxiv; log its searches with `source: alphaxiv`), or `https://arxiv.org/search/` (or the arXiv API, `https://export.arxiv.org/api/query?search_query=...`), `https://www.medrxiv.org/search/`, `https://www.biorxiv.org/search/`. medRxiv/bioRxiv DOIs start with `10.1101/`.
 
 ## Searching
 1. Log every search in `search_log` with `source` (`pubmed`, `arxiv`, `medrxiv`, `biorxiv`, `other`), `query`, `date` (YYYY-MM-DD), `purpose` and, if visible, `n_results`. Never log a query you did not run.

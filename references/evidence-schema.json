@@ -27,7 +27,7 @@
         "type": "object",
         "required": ["source", "query", "date", "purpose"],
         "properties": {
-          "source": {"type": "string", "enum": ["pubmed", "arxiv", "medrxiv", "biorxiv", "other"]},
+          "source": {"type": "string", "enum": ["pubmed", "alphaxiv", "arxiv", "medrxiv", "biorxiv", "other"]},
           "query": {"type": "string", "minLength": 1},
           "date": {"type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"},
           "purpose": {"type": "string", "enum": ["exposure_outcome_studies", "candidate_exposure_link", "candidate_outcome_link", "review", "other"]},
@@ -57,7 +57,7 @@
           "required_note": {"type": "string", "description": "Why a required paper contributed no variable"},
           "access_level": {"type": "string", "enum": ["full_text", "abstract", "metadata", "uploaded_full_text"]},
           "verification_status": {"type": "string", "enum": ["verified", "unverified", "mismatch", "not_found", "not_applicable"]},
-          "verified_via": {"type": "string", "enum": ["pubmed", "crossref", "arxiv", "publisher_page", "manual"]},
+          "verified_via": {"type": "string", "enum": ["pubmed", "crossref", "arxiv", "alphaxiv", "publisher_page", "manual"]},
           "verified_on": {"type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"}
         }
       }

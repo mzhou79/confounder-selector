@@ -20,13 +20,11 @@ Research decision support only; it does not replace domain expertise or prove ca
 
 ## Web app
 
-*Note: the web app below still uses the v2 output (DAG, role labels, PubMed only) until it is updated.*
+A no-install web version lives at **https://claude.ai/artifact/XpREDy3HH1fvNEQVCnfFJn** (source: `web/index.html`). Researchers enter the target population, exposure(s), outcome(s), papers they must cite (PDF/text upload or PMIDs/DOIs) and free-text comments, and choose **PubMed only** or **PubMed + preprints** (arXiv and medRxiv, via the alphaXiv connector). The page infers design, estimand and time zero itself. It returns the v3 output: a *Must include* table and a *Needs further consideration* table with reason labels, each variable with its sources, plus references and a downloadable ledger.
 
-A no-install web version lives at **https://claude.ai/artifact/XpREDy3HH1fvNEQVCnfFJn** (source: `web/index.html`). Researchers fill in the target population, exposure(s), outcome(s), papers they must cite (PDF/text upload or PMIDs/DOIs) and free-text comments, and get the summary table, adjustment set, DAG with DAGitty code, sensitivity analyses, limitations, search log, references, and the evidence ledger to download.
+How it keeps citations real: the page itself runs every search and fetches every record through the PubMed and alphaXiv connectors. Claude only sees those records and can cite only them (or your uploads). Any other citation is stripped. The v3 category rules are then applied in JavaScript (the same rules as `scripts/validate_evidence.py`), so a variable that breaks them is moved or removed before the report is shown. Ledgers produced by the page pass the Python validator.
 
-How it keeps citations real: the page itself runs the PubMed searches and fetches every paper by PMID through the PubMed connector; Claude only sees those records and can cite only their PMIDs (or your uploads). Any other citation is stripped, and a variable left without a supporting paper is demoted from the adjustment set before the report is shown. Its provenance rules and back-door check are JavaScript ports of the v2 scripts.
-
-Requirements for each user: a Claude account (the analysis uses their own Claude usage) and the free PubMed connector (claude.ai → Settings → Connectors). The owner shares the page from its claude.ai page. The page runs only inside claude.ai; it is not a standalone static site.
+Requirements for each user: a Claude account (the analysis uses their own Claude usage) and the free PubMed connector (claude.ai → Settings → Connectors). The preprint option also needs the alphaXiv connector and an alphaXiv sign-in. The owner shares the page from its claude.ai page. The page runs only inside claude.ai.
 
 ## Layout
 ```
